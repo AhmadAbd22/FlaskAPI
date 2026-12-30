@@ -126,6 +126,16 @@ class OrderService:
         orders = self.order_repository.get_by_status(status)
         return [self._order_to_dict_summary(order) for order in orders]
     
+    def get_best_sellers(self, since: Optional[datetime] = None, limit: int = 5) -> List[Dict]:
+        """Get best-selling books (Admin only)"""
+        return [{
+            'book_id': row.id,
+            'title': row.title,
+            'copies_sold': int(row.copies),
+            'sales': float(row.sales),
+            'stock_quantity': row.stock_quantity
+        } for row in self.order_item_repository.get_best_sellers(since, limit)]
+    
     def update_order_status(self, order_id: str, status: str) -> Optional[Dict]:
         """Update order status (Admin only)"""
         valid_statuses = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']

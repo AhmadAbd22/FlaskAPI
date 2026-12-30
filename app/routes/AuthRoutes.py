@@ -54,7 +54,7 @@ def register():
             name=data.get('name', ''),
             email=data['email'],
             password=hashed_password,
-            role=int(data.get('role', enums.UserRole.isUser)),
+            role=enums.UserRole.isUser,  # Never from the request: anyone can call this
             phone_number=data.get('phone_number'),
             address=data.get('address'),
             city=data.get('city'),

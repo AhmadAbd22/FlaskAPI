@@ -2,211 +2,164 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Book Details - Bookstore</title>
-    
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
-    <!-- Custom CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Book | Daastan</title>
+    <meta name="description" content="Read what happens, check the price and order for cash on delivery.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="index.html">
-                <i class="fas fa-book-open"></i> Bookstore
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" href="index.html">Home</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="books.html">Books</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="cart.html">
-                            <i class="fas fa-shopping-cart"></i> Cart
-                            <span class="badge" id="cart-badge">0</span>
-                        </a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav ms-auto" id="auth-links">
-                    <!-- Populated by JavaScript -->
-                </ul>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Book Detail Section -->
-    <div class="container my-5">
-        <div id="bookDetail">
-            <!-- Book details will be loaded here -->
-        </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="cloth" id="top" data-cloth="gainda">
+        <header class="site-header"></header>
+        <div class="wrap" id="book"><p class="loading" style="color:inherit">Fetching the book…</p></div>
     </div>
+    <main id="main">
+        <section class="section wrap two" id="reviews" hidden>
+            <div>
+                <h2>What readers thought</h2>
+                <div id="review-list" style="margin-top:var(--s5)"></div>
+            </div>
+            <div id="review-side"></div>
+        </section>
+        <section class="section mist" id="more" hidden>
+            <div class="wrap">
+                <div class="section-head"><h2 id="more-title"></h2><a id="more-link">See them all</a></div>
+                <ul class="shelf" id="more-books"></ul>
+            </div>
+        </section>
+    </main>
+    <footer class="site-footer"></footer>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container text-center">
-            <p>&copy; 2025 Bookstore. All rights reserved.</p>
-        </div>
-    </footer>
-
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Custom JS -->
     <script src="assets/js/config.js"></script>
     <script src="assets/js/utils.js"></script>
     <script src="assets/js/auth.js"></script>
     <script src="assets/js/api.js"></script>
-    
+    <script src="assets/js/ui.js"></script>
     <script>
         const bookId = getQueryParam('id');
-        
-        if (!bookId) {
-            redirectTo('books.html');
+        if (!bookId) location.replace('books.html');
+        let quantity = 1;
+
+        function showBook(book) {
+            const { premise, rest } = storyOf(book);
+            const stock = book.stock_quantity;
+            document.title = `${book.title} | ${BRAND.name}`;
+            $('#top').dataset.cloth = clothFor(genreOf(book));
+            $('#book').innerHTML = html`<div class="book-top">
+                ${cover(book, { eager: true })}
+                <div>
+                    ${premise && html`<p class="${premiseClass(premise)}">${premise}</p>`}
+                    <h1>${book.title}</h1>
+                    <p>${authorOf(book) && html`by <a href="books.html?author=${encodeURIComponent(authorOf(book))}">${authorOf(book)}</a>`}</p>
+                    ${rest && html`<p class="prose" style="margin-top:var(--s4)">${rest}</p>`}
+                    <div class="row buy">
+                        <span class="price">${formatCurrency(book.price)}</span>
+                        ${stock > 1 && html`<div class="qty" role="group" aria-label="Quantity">
+                            <button type="button" id="less" aria-label="One fewer">−</button><output id="qty" aria-live="polite">1</output><button type="button" id="more-qty" aria-label="One more">+</button></div>`}
+                        ${stock > 0
+                            ? html`<button class="btn btn-primary" id="add" type="button" data-add="${book.id}" data-qty="1">Add to cart</button>`
+                            : html`<button class="btn btn-primary" type="button" disabled>Sold out</button>`}
+                    </div>
+                    <p style="margin-top:var(--s4)">${stock > 5 ? 'In stock.' : stock > 0 ? `Only ${stock} left.` : 'We don’t have a copy right now.'} ${stock > 0 && 'Pay in cash when it arrives.'}</p>
+                    <p class="small" style="margin-top:var(--s4)">${genreOf(book)}${book.isbn && html`, ISBN <span class="num">${book.isbn}</span>`}</p>
+                </div></div>`;
+
+            const setQuantity = (n) => {
+                quantity = Math.min(Math.max(n, 1), stock);
+                $('#qty').textContent = quantity;
+                $('#add').dataset.qty = quantity;
+                $('#less').disabled = quantity === 1;
+                $('#more-qty').disabled = quantity === stock;
+            };
+            if (stock > 1) {
+                $('#less').onclick = () => setQuantity(quantity - 1);
+                $('#more-qty').onclick = () => setQuantity(quantity + 1);
+                setQuantity(1);
+            }
         }
-        
-        // Load book details
-        async function loadBookDetail() {
-            const container = document.getElementById('bookDetail');
-            showLoading('bookDetail');
-            
+
+        async function showReviews() {
+            const list = $('#review-list');
+            $('#reviews').hidden = false;
             try {
-                const response = await getBookById(bookId);
-                const book = response.book;
-                
-                container.innerHTML = `
-                    <div class="row">
-                        <div class="col-md-4">
-                            <img src="${book.image_url || 'assets/images/placeholder-book.svg'}" 
-                                 class="img-fluid rounded shadow" alt="${book.title}">
-                        </div>
-                        <div class="col-md-8">
-                            <h1 class="mb-3">${book.title}</h1>
-                            <p class="lead text-muted">by ${book.author?.name || 'Unknown Author'}</p>
-                            
-                            <div class="mb-3">\n                                ${renderStars(book.average_rating || 0)}
-                                <span class="ms-2">${(book.average_rating || 0).toFixed(1)} / 5.0</span>
-                                <span class="text-muted ms-2">(${book.review_count || 0} reviews)</span>
-                            </div>
-                            
-                            <div class="mb-3">
-                                <span class="badge bg-secondary">${book.category?.name || 'Uncategorized'}</span>
-                                ${book.stock_quantity > 0 ? 
-                                    `<span class="badge bg-success">In Stock (${book.stock_quantity})</span>` :
-                                    `<span class="badge bg-danger">Out of Stock</span>`
-                                }
-                            </div>
-                            
-                            <h2 class="text-price mb-4">${formatCurrency(book.price)}</h2>
-                            
-                            <div class="mb-4">
-                                <h5>Description</h5>
-                                <p>${book.description || 'No description available.'}</p>
-                            </div>
-                            
-                            <div class="mb-4">
-                                <label class="form-label">Quantity</label>
-                                <div class="quantity-controls">
-                                    <button onclick="decrementQty()">-</button>
-                                    <input type="number" id="quantity" value="1" min="1" max="${book.stock_quantity}" readonly>
-                                    <button onclick="incrementQty(${book.stock_quantity})">+</button>
-                                </div>
-                            </div>
-                            
-                            <div class="d-grid gap-2">
-                                <button class="btn btn-primary btn-lg" onclick="handleAddToCart('${book.id}')" 
-                                        ${book.stock_quantity === 0 ? 'disabled' : ''}>
-                                    <i class="fas fa-cart-plus"></i> Add to Cart
-                                </button>
-                                <a href="books.html" class="btn btn-secondary">
-                                    <i class="fas fa-arrow-left"></i> Back to Books
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Reviews Section -->
-                    <div class="mt-5">
-                        <h3>Customer Reviews</h3>
-                        <hr>
-                        <div id="reviewsContainer">
-                            ${book.reviews && book.reviews.length > 0 ?
-                                book.reviews.map(review => `
-                                    <div class="card mb-3">
-                                        <div class="card-body">
-                                            <div class="d-flex justify-content-between">
-                                                <h6>${review.user_name || 'Anonymous'}</h6>
-                                                <small class="text-muted">${formatDate(review.created_at)}</small>
-                                            </div>
-                                            <div class="mb-2">
-                                                ${renderStars(review.rating)}
-                                            </div>
-                                            <p class="mb-0">${review.comment || 'No comment'}</p>
-                                        </div>
-                                    </div>
-                                `).join('') :
-                                '<p class="text-muted">No reviews yet. Be the first to review this book!</p>'
-                            }
-                        </div>
-                    </div>
-                `;
-                
+                const reviews = await getBookReviews(bookId);
+                const average = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+                list.innerHTML = reviews.length
+                    ? html`<p style="margin-bottom:var(--s5)">${stars(average.toFixed(1))} <strong>${average.toFixed(1)}</strong> from ${plural(reviews.length, 'review')}</p>
+                        ${reviews.map((r) => html`<article class="review stack">
+                            <p>${stars(r.rating)} <strong>${r.user_name || 'A reader'}</strong> <span class="muted">${formatDate(r.created_at)}</span></p>
+                            ${r.comment && html`<p class="prose">${r.comment}</p>`}</article>`)}`
+                    : html`<p>No reviews yet. If you’ve read it, yours would be the first.</p>`;
+                showReviewForm(reviews.some((r) => r.user_id === getUserData()?.id));
             } catch (error) {
-                showToast('Error loading book details', 'danger');
-                container.innerHTML = `
-                    <div class="alert alert-danger">
-                        Error loading book details. <a href="books.html">Back to books</a>
-                    </div>
-                `;
+                showFailure(list, error, showReviews);
             }
         }
-        
-        // Quantity controls
-        function incrementQty(max) {
-            const input = document.getElementById('quantity');
-            if (parseInt(input.value) < max) {
-                input.value = parseInt(input.value) + 1;
-            }
-        }
-        
-        function decrementQty() {
-            const input = document.getElementById('quantity');
-            if (parseInt(input.value) > 1) {
-                input.value = parseInt(input.value) - 1;
-            }
-        }
-        
-        // Add to cart
-        async function handleAddToCart(bookId) {
+
+        function showReviewForm(alreadyReviewed) {
+            const side = $('#review-side');
             if (!isLoggedIn()) {
-                showToast('Please login to add items to cart', 'warning');
-                setTimeout(() => redirectTo('login.html'), 1500);
+                side.innerHTML = html`<h3>Read it?</h3><p style="margin-block:var(--s2) var(--s4)">Log in to say what you thought.</p>
+                    <a class="btn btn-outline" href="login.html?next=${encodeURIComponent(currentPage())}">Log in to review</a>`;
                 return;
             }
-            
-            const quantity = parseInt(document.getElementById('quantity').value);
-            
+            if (alreadyReviewed) {
+                side.innerHTML = html`<h3>You’ve reviewed this one</h3><p style="margin-top:var(--s2)">Thank you. It’s in the list with the others.</p>`;
+                return;
+            }
+            side.innerHTML = html`<h3>Read it?</h3>
+                <form class="fields" novalidate style="margin-top:var(--s4)">
+                    <fieldset class="field"><legend>Your rating</legend>
+                        <div class="rate">${[1, 2, 3, 4, 5].map((n) => html`<input type="radio" name="rating" id="r${n}" value="${n}"><label for="r${n}"><span class="sr">${plural(n, 'star')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR}"/></svg></label>`)}</div>
+                        <p class="err" role="alert"></p></fieldset>
+                    <div class="field"><label for="comment">What did you think? (optional)</label><textarea class="input" id="comment" name="comment" aria-describedby="spoil"></textarea>
+                        <p class="hint" id="spoil">No spoilers, please.</p></div>
+                    <button class="btn btn-outline">Post review</button>
+                </form>`;
+            const form = $('form', side);
+            form.onsubmit = async (e) => {
+                e.preventDefault();
+                const rating = Number(new FormData(form).get('rating'));
+                $('.err', form).textContent = rating ? '' : 'Pick a rating from 1 to 5 stars.';
+                if (!rating) return;
+                await withBusy($('button', form), 'Posting…', async () => {
+                    try {
+                        await createReview({ book_id: bookId, rating, comment: form.comment.value.trim() || null });
+                        showToast('Review posted');
+                        await showReviews();
+                    } catch (error) {
+                        showToast(error.message, { bad: true });
+                    }
+                });
+            };
+        }
+
+        async function showMore(book) {
+            const others = (await getBooks()).filter((b) => b.id !== book.id && genreOf(b) === genreOf(book) && b.stock_quantity > 0).slice(0, 6);
+            if (!others.length) return;
+            $('#more-title').textContent = `More ${genreOf(book)}`;
+            $('#more-link').href = `books.html?genre=${encodeURIComponent(genreOf(book))}`;
+            $('#more-books').innerHTML = html`${others.map(bookCard)}`;
+            $('#more').hidden = false;
+        }
+
+        async function load() {
             try {
-                await addToCart(bookId, quantity);
-                showToast(`Added ${quantity} item(s) to cart!`, 'success');
-                updateCartBadge();
+                const book = await getBookById(bookId);
+                showBook(book);
+                showReviews();
+                showMore(book).catch(() => {}); // extra shelf; the page works without it
             } catch (error) {
-                showToast(error.message || 'Failed to add to cart', 'danger');
+                if (error.status === 404) {
+                    $('#book').innerHTML = html`<div class="empty"><h1>We don’t have that book any more</h1><p>It may have been taken off the shelves.</p><a class="btn btn-primary" href="books.html">See every book</a></div>`;
+                } else {
+                    showFailure($('#book'), error, load);
+                }
             }
         }
-        
-        // Initialize
-        loadBookDetail();
+        if (bookId) load();
     </script>
 </body>
 </html>

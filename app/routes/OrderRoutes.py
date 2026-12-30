@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.services.OrderService import OrderService
@@ -166,6 +167,49 @@ def get_all_orders():
             'success': False,
             'error': str(e),
             'message': 'Failed to retrieve orders'
+        }), 500
+
+# GET /admin/best-sellers - Books by copies sold (Admin only)
+@order_bp.route('/admin/best-sellers', methods=['GET'])
+@jwt_required()
+def get_best_sellers():
+    """Best-selling books - Admin only. Optional: since (ISO 8601, UTC assumed), limit (1-50)"""
+    try:
+        if not is_admin():
+            return jsonify({
+                'success': False,
+                'error': 'Admin access required',
+                'message': 'Permission denied'
+            }), 403
+        
+        since = request.args.get('since')
+        if since:
+            try:
+                since = datetime.fromisoformat(since.replace('Z', '+00:00'))
+            except ValueError:
+                return jsonify({
+                    'success': False,
+                    'error': 'since must be an ISO 8601 date',
+                    'message': 'Validation error'
+                }), 400
+            # created_at is stored as UTC without a timezone
+            if since.tzinfo:
+                since = since.astimezone(timezone.utc).replace(tzinfo=None)
+        
+        limit = min(max(request.args.get('limit', 5, type=int), 1), 50)
+        books = order_service.get_best_sellers(since, limit)
+        
+        return jsonify({
+            'success': True,
+            'data': books,
+            'message': 'Best sellers retrieved successfully',
+            'total': len(books)
+        }), 200
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Failed to retrieve best sellers'
         }), 500
 
 # PUT /admin/orders/<order_id>/status - Update order status (Admin only)

@@ -1,223 +1,88 @@
-// API Service Layer
+// API calls. Every function resolves with the response body or throws ApiError.
 
-/**
- * Make API request
- */
-async function apiRequest(endpoint, method = 'GET', data = null, requiresAuth = false) {
-    const url = `${CONFIG.API_BASE_URL}${endpoint}`;
-    const headers = {
-        'Content-Type': 'application/json'
-    };
-    
-    // Add auth token if required
-    if (requiresAuth) {
-        const token = getAccessToken();
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-    }
-    
-    const options = {
-        method,
-        headers
-    };
-    
-    if (data && method !== 'GET') {
-        options.body = JSON.stringify(data);
-    }
-    
-    try {
-        const response = await fetch(url, options);
-        const responseData = await response.json();
-        
-        // Handle 401 (unauthorized) - token expired
-        if (response.status === 401 && requiresAuth) {
-            // Try to refresh token
-            const refreshed = await refreshAccessToken();
-            if (refreshed) {
-                // Retry original request
-                headers['Authorization'] = `Bearer ${getAccessToken()}`;
-                const retryResponse = await fetch(url, { ...options, headers });
-                return await retryResponse.json();
-            } else {
-                // Refresh failed, logout
-                logout();
-                throw new Error('Session expired. Please login again.');
-            }
-        }
-        
-        if (!response.ok) {
-            throw new Error(responseData.error || responseData.message || 'Request failed');
-        }
-        
-        return responseData;
-    } catch (error) {
-        console.error('API Error:', error);
-        throw error;
+class ApiError extends Error {
+    constructor(message, status) {
+        super(message);
+        this.status = status;
     }
 }
 
-/**
- * Refresh access token
- */
-async function refreshAccessToken() {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) return false;
-    
+async function send(endpoint, method, data, token) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
     try {
-        const response = await fetch(`${CONFIG.API_BASE_URL}${ENDPOINTS.REFRESH}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${refreshToken}`
-            }
+        return await fetch(CONFIG.API_BASE_URL + endpoint, {
+            method,
+            headers,
+            body: data && method !== 'GET' ? JSON.stringify(data) : undefined
         });
-        
-        if (response.ok) {
-            const data = await response.json();
-            saveTokens(data.access_token, null);
-            return true;
-        }
-        return false;
-    } catch (error) {
-        console.error('Token refresh failed:', error);
-        return false;
+    } catch {
+        throw new ApiError('We can’t reach the shop. Check your connection and try again.', 0);
     }
 }
 
-/**
- * API GET request
- */
-async function apiGet(endpoint, requiresAuth = false) {
-    return await apiRequest(endpoint, 'GET', null, requiresAuth);
+async function apiRequest(endpoint, method = 'GET', data = null, requiresAuth = false) {
+    let response = await send(endpoint, method, data, requiresAuth && getAccessToken());
+
+    if (response.status === 401 && requiresAuth) {
+        if (!await refreshAccessToken()) {
+            clearSession();
+            goToLogin();
+            throw new ApiError('Your session ended. Log in again to carry on.', 401);
+        }
+        response = await send(endpoint, method, data, getAccessToken());
+    }
+
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const message = response.status >= 500
+            ? 'The shop had a problem on our side. Try again in a moment.'
+            : body.error || body.message || 'That didn’t work. Try again.';
+        throw new ApiError(message, response.status);
+    }
+    return body;
 }
 
-/**
- * API POST request
- */
-async function apiPost(endpoint, data, requiresAuth = false) {
-    return await apiRequest(endpoint, 'POST', data, requiresAuth);
+async function refreshAccessToken() {
+    if (!getRefreshToken()) return false;
+    const response = await send(ENDPOINTS.REFRESH, 'POST', null, getRefreshToken());
+    if (!response.ok) return false;
+    saveTokens((await response.json()).access_token);
+    return true;
 }
 
-/**
- * API PUT request
- */
-async function apiPut(endpoint, data, requiresAuth = false) {
-    return await apiRequest(endpoint, 'PUT', data, requiresAuth);
-}
+const apiGet = (endpoint, auth = false) => apiRequest(endpoint, 'GET', null, auth);
+const apiPost = (endpoint, data, auth = false) => apiRequest(endpoint, 'POST', data, auth);
+const apiPut = (endpoint, data, auth = false) => apiRequest(endpoint, 'PUT', data, auth);
+const apiDelete = (endpoint, auth = false) => apiRequest(endpoint, 'DELETE', null, auth);
 
-/**
- * API DELETE request
- */
-async function apiDelete(endpoint, requiresAuth = false) {
-    return await apiRequest(endpoint, 'DELETE', null, requiresAuth);
-}
-
-/**
- * Login user
- */
+// Account
 async function loginUser(username, password) {
     const data = await apiPost(ENDPOINTS.LOGIN, { username, password });
     saveTokens(data.access_token, data.refresh_token);
     saveUserData(data.user);
     return data;
 }
+const registerUser = (user) => apiPost(ENDPOINTS.REGISTER, user);
+const getCurrentUser = () => apiGet(ENDPOINTS.ME, true);
+const updateProfile = (fields) => apiPut(ENDPOINTS.PROFILE, fields, true);
 
-/**
- * Register user
- */
-async function registerUser(userData) {
-    return await apiPost(ENDPOINTS.REGISTER, userData);
-}
+// Books
+const getBooks = async () => (await apiGet(ENDPOINTS.BOOKS)).books;
+const getBookById = async (id) => (await apiGet(ENDPOINTS.BOOK_DETAIL(id))).book;
+const getAuthors = async () => (await apiGet(ENDPOINTS.AUTHORS)).data;
+const getCategories = async () => (await apiGet(ENDPOINTS.CATEGORIES)).data;
+const getBookReviews = async (id) => (await apiGet(ENDPOINTS.BOOK_REVIEWS(id))).data;
+const createReview = (review) => apiPost(ENDPOINTS.REVIEWS, review, true);
 
-/**
- * Get current user
- */
-async function getCurrentUser() {
-    return await apiGet(ENDPOINTS.ME, true);
-}
+// Cart
+const getCart = async () => (await apiGet(ENDPOINTS.CART, true)).cart;
+const addToCart = (bookId, quantity = 1) => apiPost(ENDPOINTS.CART_ADD, { book_id: bookId, quantity }, true);
+const updateCartItem = (id, quantity) => apiPut(ENDPOINTS.CART_ITEM(id), { quantity }, true);
+const removeFromCart = (id) => apiDelete(ENDPOINTS.CART_ITEM(id), true);
 
-/**
- * Get books with filters
- */
-async function getBooks(filters = {}) {
-    const params = new URLSearchParams();
-    if (filters.category_id) params.append('category_id', filters.category_id);
-    if (filters.author_id) params.append('author_id', filters.author_id);
-    if (filters.min_price) params.append('min_price', filters.min_price);
-    if (filters.max_price) params.append('max_price', filters.max_price);
-    
-    const queryString = params.toString();
-    const endpoint = queryString ? `${ENDPOINTS.BOOKS}?${queryString}` : ENDPOINTS.BOOKS;
-    return await apiGet(endpoint);
-}
-
-/**
- * Get book by ID
- */
-async function getBookById(id) {
-    return await apiGet(ENDPOINTS.BOOK_DETAIL(id));
-}
-
-/**
- * Get categories
- */
-async function getCategories() {
-    return await apiGet(ENDPOINTS.CATEGORIES);
-}
-
-/**
- * Get authors
- */
-async function getAuthors() {
-    return await apiGet(ENDPOINTS.AUTHORS);
-}
-
-/**
- * Get cart
- */
-async function getCart() {
-    return await apiGet(ENDPOINTS.CART, true);
-}
-
-/**
- * Add to cart
- */
-async function addToCart(bookId, quantity = 1) {
-    return await apiPost(ENDPOINTS.CART_ADD, { book_id: bookId, quantity }, true);
-}
-
-/**
- * Update cart item
- */
-async function updateCartItem(itemId, quantity) {
-    return await apiPut(ENDPOINTS.CART_ITEM(itemId), { quantity }, true);
-}
-
-/**
- * Remove from cart
- */
-async function removeFromCart(itemId) {
-    return await apiDelete(ENDPOINTS.CART_ITEM(itemId), true);
-}
-
-/**
- * Place order
- */
-async function placeOrder(orderData) {
-    return await apiPost(ENDPOINTS.ORDER_CHECKOUT, orderData, true);
-}
-
-/**
- * Get user orders
- */
-async function getUserOrders() {
-    return await apiGet(ENDPOINTS.ORDERS, true);
-}
-
-/**
- * Get order details
- */
-async function getOrderDetails(orderId) {
-    return await apiGet(ENDPOINTS.ORDER_DETAIL(orderId), true);
-}
+// Orders
+const placeOrder = async (order) => (await apiPost(ENDPOINTS.ORDER_CHECKOUT, order, true)).data;
+const getUserOrders = async () => (await apiGet(ENDPOINTS.ORDERS, true)).data;
+const getOrderDetails = async (id) => (await apiGet(ENDPOINTS.ORDER_DETAIL(id), true)).data;
+const cancelOrder = (id) => apiPost(ENDPOINTS.ORDER_CANCEL(id), {}, true);
