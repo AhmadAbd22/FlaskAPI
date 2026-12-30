@@ -1,4 +1,6 @@
 from app.models import db
+from app.models.Book import Book
+from app.models.OrderDetails import OrderDetails
 from app.models.OrderItem import OrderItem
 from typing import List, Optional
 from datetime import datetime, timezone
@@ -44,6 +46,29 @@ class OrderItemRepository:
     def get_by_user_id(user_id: str) -> List[OrderItem]:
         """Get all order items for a specific user"""
         return OrderItem.query.filter_by(user_id=user_id, is_deleted=False).all()
+    
+    @staticmethod
+    def get_best_sellers(since: Optional[datetime] = None, limit: int = 5) -> list:
+        """Books by copies sold, most first. Cancelled orders don't count."""
+        copies = db.func.sum(OrderItem.quantity)
+        sales = db.func.sum(OrderItem.quantity * OrderItem.unit_price)
+        query = db.session.query(
+            Book.id, Book.title, Book.stock_quantity,
+            copies.label('copies'), sales.label('sales')
+        ).select_from(OrderItem).join(
+            Book, OrderItem.book_id == Book.id
+        ).join(
+            OrderDetails, OrderItem.order_details_id == OrderDetails.id
+        ).filter(
+            OrderItem.is_deleted == False,
+            OrderDetails.is_deleted == False,
+            OrderDetails.order_status != 'Cancelled'
+        )
+        if since:
+            query = query.filter(OrderDetails.created_at >= since)
+        return query.group_by(
+            Book.id, Book.title, Book.stock_quantity
+        ).order_by(copies.desc(), sales.desc(), Book.title).limit(limit).all()
     
     @staticmethod
     def update(order_item: OrderItem, update_data: dict) -> OrderItem:

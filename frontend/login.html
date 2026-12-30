@@ -2,106 +2,74 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Bookstore</title>
-    
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
-    <!-- Custom CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log in | Daastan</title>
+    <meta name="description" content="Log in to Daastan.">
+    <meta name="robots" content="noindex">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="index.html">
-                <i class="fas fa-book-open"></i> Bookstore
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto" id="auth-links">
-                    <!-- Populated by JavaScript -->
-                </ul>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header"></header>
+
+    <main id="main" style="display:flex">
+        <div class="auth">
+            <div class="auth-form stack">
+                <h1>Log in</h1>
+                <p id="why"></p>
+                <form id="form" class="fields" novalidate>
+                    <div class="form-error" role="alert" id="form-error"></div>
+                    <div class="field"><label for="username">Username or email</label><input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"><p class="err"></p></div>
+                    <div class="field"><label for="password">Password</label>
+                    <div class="with-toggle"><input class="input" id="password" name="password" type="password" autocomplete="current-password"><button class="link" type="button" aria-label="Show password">Show</button></div><p class="err"></p></div>
+                    <button class="btn btn-primary btn-block" id="submit">Log in</button>
+                </form>
+                <p>New here? <a id="other" href="register.html">Create an account</a></p>
+            </div>
+            <div class="auth-panel cloth" data-cloth="gulabi" aria-hidden="true">
+                <p class="urdu" lang="ur" dir="rtl" style="text-align:left">پھر کیا ہوا؟</p>
+                <p class="premise long">Then what happened?</p>
             </div>
         </div>
-    </nav>
+    </main>
 
-    <!-- Login Form -->
-    <div class="auth-container">
-        <div class="auth-card">
-            <h2><i class="fas fa-sign-in-alt"></i> Login</h2>
-            
-            <form id="loginForm">
-                <div class="mb-3">
-                    <label for="username" class="form-label">Username</label>
-                    <input type="text" class="form-control" id="username" required>
-                </div>
-                
-                <div class="mb-3">
-                    <label for="password" class="form-label">Password</label>
-                    <input type="password" class="form-control" id="password" required>
-                </div>
-                
-                <button type="submit" class="btn btn-primary w-100">
-                    <i class="fas fa-sign-in-alt"></i> Login
-                </button>
-            </form>
-            
-            <div class="text-center mt-3">
-                <p>Don't have an account? <a href="register.html">Register here</a></p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container text-center">
-            <p>&copy; 2025 Bookstore. All rights reserved.</p>
-        </div>
-    </footer>
-
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Custom JS -->
     <script src="assets/js/config.js"></script>
     <script src="assets/js/utils.js"></script>
     <script src="assets/js/auth.js"></script>
     <script src="assets/js/api.js"></script>
-    
+    <script src="assets/js/ui.js"></script>
     <script>
-        // Redirect if already logged in
-        if (isLoggedIn()) {
-            redirectTo('index.html');
-        }
-        
-        // Handle login form submission
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        if (isLoggedIn()) location.replace(nextPage());
+        $('#other').href += location.search;
+        $('#why').textContent = hasPendingAdd() ? 'We’ll put that book in your cart as soon as you’re in.' : 'Your cart and orders are waiting where you left them.';
+        $$('.with-toggle button').forEach((b) => b.addEventListener('click', () => {
+            const input = $('input', b.parentElement);
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            b.textContent = show ? 'Hide' : 'Show';
+            b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        }));
+
+        const form = $('#form');
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
-            
-            const submitBtn = e.target.querySelector('button[type="submit"]');
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Logging in...';
-            
-            try {
-                await loginUser(username, password);
-                showToast('Login successful!', 'success');
-                setTimeout(() => {
-                    redirectTo('index.html');
-                }, 1000);
-            } catch (error) {
-                showToast(error.message || 'Login failed', 'danger');
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Login';
-            }
+            $('#form-error').textContent = '';
+            const valid = validateFields(form, {
+                username: (v) => v ? '' : 'Enter your username or email.',
+                password: (v) => v ? '' : 'Enter your password.'
+            });
+            if (!valid) return;
+            await withBusy($('#submit'), 'Logging in…', async () => {
+                try {
+                    await finishLogin(form.elements.username.value.trim(), form.elements.password.value);
+                } catch (error) {
+                    $('#form-error').textContent = error.status === 401
+                        ? 'That username and password don’t match. Check both and try again.'
+                        : error.message;
+                }
+            });
         });
     </script>
 </body>

@@ -2,246 +2,122 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Orders - Bookstore</title>
-    
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
-    <!-- Custom CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your orders | Daastan</title>
+    <meta name="description" content="Track your orders.">
+    <meta name="robots" content="noindex">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="index.html">
-                <i class="fas fa-book-open"></i> Bookstore
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" href="index.html">Home</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="books.html">Books</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="cart.html">
-                            <i class="fas fa-shopping-cart"></i> Cart
-                            <span class="badge" id="cart-badge">0</span>
-                        </a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav ms-auto" id="auth-links">
-                    <!-- Populated by JavaScript -->
-                </ul>
-            </div>
-        </div>
-    </nav>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header"></header>
 
-    <!-- Orders Section -->
-    <div class="container my-5">
-        <h2 class="section-title">My Orders</h2>
-        <div class="divider"></div>
-        
-        <div id="ordersContainer">
-            <!-- Orders will be loaded here -->
-        </div>
-    </div>
+    <main id="main" class="wrap page">
+        <div id="placed"></div>
+        <h1>Your orders</h1>
+        <div id="orders" style="margin-top:var(--s6);max-width:820px"><p class="loading">Fetching your orders…</p></div>
+    </main>
+    <dialog id="cancel-dialog" aria-labelledby="cancel-title">
+        <h2 id="cancel-title">Cancel this order?</h2>
+        <p id="cancel-text"></p>
+        <div class="row"><button class="btn btn-outline" type="button" id="keep">Keep order</button><button class="btn btn-primary" type="button" id="confirm-cancel">Cancel order</button></div>
+    </dialog>
+    <footer class="site-footer"></footer>
 
-    <!-- Order Detail Modal -->
-    <div class="modal fade" id="orderDetailModal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Order Details</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body" id="orderDetailContent">
-                    <!-- Order details will be loaded here -->
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container text-center">
-            <p>&copy; 2025 Bookstore. All rights reserved.</p>
-        </div>
-    </footer>
-
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Custom JS -->
     <script src="assets/js/config.js"></script>
     <script src="assets/js/utils.js"></script>
     <script src="assets/js/auth.js"></script>
     <script src="assets/js/api.js"></script>
-    
+    <script src="assets/js/ui.js"></script>
     <script>
-        // Check authentication
-        if (!requireAuth()) {
-            // Will redirect to login
+        const STEPS = ['Pending', 'Confirmed', 'Shipped', 'Delivered'];
+        const STEP_LABELS = ['Placed', 'Confirmed', 'Shipped', 'Delivered'];
+        const placedId = getQueryParam('placed');
+        let orders = [];
+
+        function statusLine(order) {
+            const amount = formatCurrency(order.total_amount);
+            return {
+                Pending: 'We have your order and will confirm it next.',
+                Confirmed: 'Confirmed. It ships next.',
+                Shipped: `On its way. Keep ${amount} ready in cash.`,
+                Delivered: 'Delivered. Tell us what you thought of it on the book’s page.',
+                Cancelled: 'Cancelled. There’s nothing to pay.'
+            }[order.order_status] || order.order_status;
         }
-        
-        // Load orders
-        async function loadOrders() {
-            const container = document.getElementById('ordersContainer');
-            showLoading('ordersContainer');
-            
+
+        function orderBlock(order) {
+            const at = STEPS.indexOf(order.order_status);
+            return html`<article class="order" data-id="${order.id}">
+                <div class="order-head">
+                    <h2>${formatDate(order.created_at)}</h2>
+                    <p>${plural(order.item_count, 'book')}, <span class="price">${formatCurrency(order.total_amount)}</span></p>
+                </div>
+                ${at >= 0 && html`<ol class="track">${STEP_LABELS.map((label, i) => html`<li class="${i <= at ? 'done' : ''} ${i === at ? 'now' : ''}" ${i === at ? new SafeHtml('aria-current="step"') : ''}>${label}</li>`)}</ol>`}
+                <p style="margin-top:var(--s3)"><strong>${statusLine(order)}</strong></p>
+                ${order.tracking_number && html`<p>Tracking number: <span class="num">${order.tracking_number}</span></p>`}
+                <details><summary>What’s in it and where it’s going</summary><div class="stack"></div></details>
+                ${at >= 0 && at < 2 && html`<button class="link" type="button" data-cancel>Cancel order</button>`}
+            </article>`;
+        }
+
+        async function fillDetails(details) {
+            const body = $('div', details);
+            body.innerHTML = '<p class="muted">Fetching the details…</p>';
             try {
-                const response = await getUserOrders();
-                const orders = response.data || [];
-                
-                if (!orders || orders.length === 0) {
-                    container.innerHTML = `
-                        <div class="empty-state">
-                            <i class="fas fa-box-open"></i>
-                            <h4>No orders yet</h4>
-                            <p>Start shopping to create your first order!</p>
-                            <a href="books.html" class="btn btn-primary">Browse Books</a>
-                        </div>
-                    `;
-                    return;
-                }
-                
-                container.innerHTML = orders.map(order => `
-                    <div class="card mb-3">
-                        <div class="card-body">
-                            <div class="row align-items-center">
-                                <div class="col-md-3">
-                                    <h6 class="text-muted">Order ID</h6>
-                                    <p class="mb-0">#${order.id.substring(0, 8)}</p>
-                                </div>
-                                <div class="col-md-2">
-                                    <h6 class="text-muted">Date</h6>
-                                    <p class="mb-0">${formatDate(order.order_date || order.created_at)}</p>
-                                </div>
-                                <div class="col-md-2">
-                                    <h6 class="text-muted">Total</h6>
-                                    <p class="mb-0 text-price">${formatCurrency(order.total_amount)}</p>
-                                </div>
-                                <div class="col-md-2">
-                                    <h6 class="text-muted">Status</h6>
-                                    <span class="badge status-${order.order_status.toLowerCase()}">${order.order_status}</span>
-                                </div>
-                                <div class="col-md-3 text-end">
-                                    <button class="btn btn-primary btn-sm" onclick="viewOrderDetails('${order.id}')">
-                                        <i class="fas fa-eye"></i> View Details
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `).join('');
-                
+                const order = await getOrderDetails(details.closest('[data-id]').dataset.id);
+                body.innerHTML = html`<table class="receipt"><thead><tr><th>Book</th><th class="num">Copies</th><th class="num">Price</th></tr></thead>
+                    <tbody>${order.items.map((i) => html`<tr><td><a href="book-detail.html?id=${i.book_id}">${i.book_title || 'A book we no longer list'}</a></td><td class="num">${i.quantity}</td><td class="num">${formatCurrency(i.subtotal)}</td></tr>`)}</tbody></table>
+                    <p>${order.shipping_address}, ${order.city}<br>${order.phone_number}</p>
+                    ${order.notes && html`<p class="prose">${order.notes}</p>`}
+                    <p class="muted">Order ${orderRef(order.id)}. ${order.payment_method || 'Cash on Delivery'}.</p>`;
+                details.dataset.filled = '1';
             } catch (error) {
-                showToast('Error loading orders', 'danger');
-                container.innerHTML = `
-                    <div class="alert alert-danger">Error loading orders. Please try again.</div>
-                `;
+                showFailure(body, error, () => fillDetails(details));
             }
         }
-        
-        // View order details
-        async function viewOrderDetails(orderId) {
-            const modal = new bootstrap.Modal(document.getElementById('orderDetailModal'));
-            const content = document.getElementById('orderDetailContent');
-            
-            content.innerHTML = '<div class="text-center"><div class="spinner-border"></div></div>';
-            modal.show();
-            
+
+        $('#orders').addEventListener('toggle', (e) => {
+            if (e.target.open && !e.target.dataset.filled) fillDetails(e.target);
+        }, true);
+
+        const dialog = $('#cancel-dialog');
+        let cancelling = null;
+        $('#orders').addEventListener('click', (e) => {
+            if (!e.target.closest('[data-cancel]')) return;
+            cancelling = orders.find((o) => o.id === e.target.closest('[data-id]').dataset.id);
+            $('#cancel-text').textContent = `${plural(cancelling.item_count, 'book')}, ${formatCurrency(cancelling.total_amount)}. You haven’t paid anything, so there’s nothing to refund.`;
+            dialog.showModal();
+        });
+        $('#keep').onclick = () => dialog.close();
+        $('#confirm-cancel').onclick = (e) => withBusy(e.target, 'Cancelling…', async () => {
             try {
-                const response = await getOrderDetails(orderId);
-                const order = response.data;
-                
-                content.innerHTML = `
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <h6>Order ID:</h6>
-                            <p>#${order.id.substring(0, 8)}</p>
-                        </div>
-                        <div class="col-md-6">
-                            <h6>Status:</h6>
-                            <span class="badge status-${order.order_status.toLowerCase()}">${order.order_status}</span>
-                        </div>
-                    </div>
-                    
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <h6>Order Date:</h6>
-                            <p>${formatDate(order.order_date || order.created_at)}</p>
-                        </div>
-                        <div class="col-md-6">
-                            <h6>Total Amount:</h6>
-                            <p class="text-price">${formatCurrency(order.total_amount)}</p>
-                        </div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <h6>Shipping Information:</h6>
-                        <p class="mb-1">${order.phone_number}</p>
-                        <p class="mb-1">${order.shipping_address}</p>
-                        <p class="mb-1">${order.city}</p>
-                    </div>
-                    
-                    ${order.notes ? `
-                        <div class="mb-3">
-                            <h6>Notes:</h6>
-                            <p>${order.notes}</p>
-                        </div>
-                    ` : ''}
-                    
-                    <div class="mb-3">
-                        <h6>Order Items:</h6>
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Book</th>
-                                    <th>Price</th>
-                                    <th>Quantity</th>
-                                    <th>Subtotal</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${order.items.map(item => `
-                                    <tr>
-                                        <td>${item.book_title}</td>
-                                        <td>${formatCurrency(item.unit_price)}</td>
-                                        <td>${item.quantity}</td>
-                                        <td>${formatCurrency(item.subtotal)}</td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6 ms-auto">
-                            <div class="summary-row total">
-                                <span>Total:</span>
-                                <span>${formatCurrency(order.total_amount)}</span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                
+                await cancelOrder(cancelling.id);
+                showToast('Order cancelled');
             } catch (error) {
-                showToast('Error loading order details', 'danger');
-                content.innerHTML = '<div class="alert alert-danger">Error loading order details.</div>';
+                showToast(error.message, { bad: true });
+            }
+            dialog.close();
+            await load();
+        });
+
+        async function load() {
+            try {
+                orders = (await getUserOrders()).sort((a, b) => b.created_at.localeCompare(a.created_at));
+                const placed = orders.find((o) => o.id === placedId && o.order_status === 'Pending');
+                $('#placed').innerHTML = placed ? html`<div class="notice cloth stack" data-cloth="pista" role="status">
+                    <h2>Order placed. Now, the hard part: waiting.</h2>
+                    <p>Keep <strong>${formatCurrency(placed.total_amount)}</strong> ready in cash. Your order number is <strong>${orderRef(placed.id)}</strong>, and this page shows where it has got to.</p></div>` : '';
+                $('#orders').innerHTML = orders.length
+                    ? html`${orders.map(orderBlock)}`
+                    : html`<div class="empty"><h2>No orders yet</h2><p>When you order, you can follow it here from our shelf to your door.</p><a class="btn btn-primary" href="books.html">See every book</a></div>`;
+            } catch (error) {
+                showFailure($('#orders'), error, load);
             }
         }
-        
-        // Initialize
-        loadOrders();
+        if (requireAuth()) load();
     </script>
 </body>
 </html>

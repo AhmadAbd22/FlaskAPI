@@ -1,159 +1,76 @@
-// Authentication Module
+// Session: tokens, the signed-in user, and getting people back to where they were.
 
-/**
- * Save tokens to localStorage
- */
 function saveTokens(accessToken, refreshToken) {
     localStorage.setItem(CONFIG.TOKEN_KEY, accessToken);
-    if (refreshToken) {
-        localStorage.setItem(CONFIG.REFRESH_TOKEN_KEY, refreshToken);
-    }
+    if (refreshToken) localStorage.setItem(CONFIG.REFRESH_TOKEN_KEY, refreshToken);
 }
+const getAccessToken = () => localStorage.getItem(CONFIG.TOKEN_KEY);
+const getRefreshToken = () => localStorage.getItem(CONFIG.REFRESH_TOKEN_KEY);
 
-/**
- * Get access token
- */
-function getAccessToken() {
-    return localStorage.getItem(CONFIG.TOKEN_KEY);
-}
-
-/**
- * Get refresh token
- */
-function getRefreshToken() {
-    return localStorage.getItem(CONFIG.REFRESH_TOKEN_KEY);
-}
-
-/**
- * Save user data
- */
 function saveUserData(user) {
     localStorage.setItem(CONFIG.USER_KEY, JSON.stringify(user));
 }
-
-/**
- * Get user data
- */
 function getUserData() {
-    const userData = localStorage.getItem(CONFIG.USER_KEY);
-    return userData ? JSON.parse(userData) : null;
+    try {
+        return JSON.parse(localStorage.getItem(CONFIG.USER_KEY));
+    } catch {
+        return null;
+    }
 }
 
-/**
- * Check if user is logged in
- */
-function isLoggedIn() {
-    return !!getAccessToken();
+const isLoggedIn = () => Boolean(getAccessToken());
+const isAdmin = () => getUserData()?.role >= ROLES.ADMIN;
+
+function clearSession() {
+    [CONFIG.TOKEN_KEY, CONFIG.REFRESH_TOKEN_KEY, CONFIG.USER_KEY].forEach((k) => localStorage.removeItem(k));
 }
 
-/**
- * Check if user is admin
- */
-function isAdmin() {
-    const user = getUserData();
-    return user && user.role === ROLES.ADMIN;
-}
-
-/**
- * Logout user
- */
 function logout() {
-    localStorage.removeItem(CONFIG.TOKEN_KEY);
-    localStorage.removeItem(CONFIG.REFRESH_TOKEN_KEY);
-    localStorage.removeItem(CONFIG.USER_KEY);
-    localStorage.removeItem(CONFIG.CART_KEY);
+    clearSession();
     redirectTo('index.html');
 }
 
-/**
- * Redirect if not authenticated
- */
+/** This page's address, for ?next= */
+function currentPage() {
+    return (location.pathname.split('/').pop() || 'index.html') + location.search;
+}
+
+function goToLogin(next = currentPage()) {
+    redirectTo(`login.html?next=${encodeURIComponent(next)}`);
+}
+
+/** Only ever returns one of our own pages, so ?next= can't send people elsewhere. Staff start at the dashboard. */
+function nextPage() {
+    const next = getQueryParam('next') || '';
+    return /^[a-z-]+\.html(\?[^#\s]*)?$/.test(next) ? next : isAdmin() ? 'admin.html' : 'index.html';
+}
+
 function requireAuth() {
-    if (!isLoggedIn()) {
-        redirectTo('login.html');
-        return false;
-    }
-    return true;
+    if (isLoggedIn()) return true;
+    goToLogin();
+    return false;
 }
 
-/**
- * Redirect if not admin
- */
-function requireAdmin() {
-    if (!isLoggedIn() || !isAdmin()) {
-        showToast('Access denied. Admin privileges required.', 'danger');
-        redirectTo('index.html');
-        return false;
-    }
-    return true;
+// A book someone tried to add before logging in.
+const PENDING_KEY = 'pending_add';
+function rememberPendingAdd(bookId, quantity) {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ bookId, quantity }));
 }
+const hasPendingAdd = () => Boolean(sessionStorage.getItem(PENDING_KEY));
 
-/**
- * Update navbar based on auth status
- */
-function updateNavbar() {
-    const authLinks = document.getElementById('auth-links');
-    const cartBadge = document.getElementById('cart-badge');
-    
-    // Check if elements exist (some pages may not have navbar)
-    if (!authLinks) return;
-    
-    if (isLoggedIn()) {
-        const user = getUserData();
-        authLinks.innerHTML = `
-            <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" 
-                   data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-user"></i> ${user.username}
-                </a>
-                <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
-                    <li><a class="dropdown-item" href="orders.html">My Orders</a></li>
-                    ${user.role === ROLES.ADMIN ? '<li><a class="dropdown-item" href="admin.html">Admin Panel</a></li>' : ''}
-                    <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item" href="#" onclick="logout()">Logout</a></li>
-                </ul>
-            </li>
-        `;
-        
-        // Update cart badge
-        updateCartBadge();
-    } else {
-        authLinks.innerHTML = `
-            <li class="nav-item">
-                <a class="nav-link" href="login.html">
-                    <i class="fas fa-sign-in-alt"></i> Login
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" href="register.html">
-                    <i class="fas fa-user-plus"></i> Register
-                </a>
-            </li>
-        `;
-        
-        if (cartBadge) {
-            cartBadge.textContent = '0';
+/** Sign in, add the book they were after, and return them to their page. */
+async function finishLogin(username, password) {
+    await loginUser(username, password);
+    const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null');
+    sessionStorage.removeItem(PENDING_KEY);
+    if (pending) {
+        try {
+            await addToCart(pending.bookId, pending.quantity);
+            redirectTo('cart.html');
+            return;
+        } catch {
+            // Sold out in the meantime. The book's page will say so.
         }
     }
+    redirectTo(nextPage());
 }
-
-/**
- * Update cart badge count
- */
-async function updateCartBadge() {
-    if (!isLoggedIn()) return;
-    
-    try {
-        const response = await apiGet(ENDPOINTS.CART, true);
-        const cartBadge = document.getElementById('cart-badge');
-        if (cartBadge && response.cart) {
-            const totalItems = response.cart.reduce((sum, item) => sum + item.quantity, 0);
-            cartBadge.textContent = totalItems;
-        }
-    } catch (error) {
-        console.error('Error updating cart badge:', error);
-    }
-}
-
-// Initialize navbar on page load
-document.addEventListener('DOMContentLoaded', updateNavbar);

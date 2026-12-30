@@ -112,6 +112,7 @@ Complete API documentation available in [`API_DOCUMENTATION.md`](./API_DOCUMENTA
 | `/api/v1/orders/checkout` | POST | Checkout | Yes |
 | `/api/v1/orders` | GET | View orders | Yes |
 | `/api/v1/admin/orders` | GET | Admin view all orders | Admin |
+| `/api/v1/admin/best-sellers` | GET | Books by copies sold (`since`, `limit`) | Admin |
 | `/api/v1/books` | POST | Create book | Admin |
 
 ## Project Structure

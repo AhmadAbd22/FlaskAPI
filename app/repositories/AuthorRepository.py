@@ -1,7 +1,7 @@
 from app.models import Author, db
 from typing import List, Optional, Dict
 from datetime import datetime, timezone
-from app.utils import enums
+from app.utils.enums import enums
 
 class AuthorRepository:
     """Repository for Author database operations"""
