@@ -11,6 +11,8 @@ class DevelopmentConfig:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL', 'sqlite:///dev.db')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Test each connection before use: a hosted database closes idle ones when it sleeps
+    SQLALCHEMY_ENGINE_OPTIONS = {'pool_pre_ping': True}
     SQLALCHEMY_ECHO = True  # Print SQL queries to console
     
     # JWT Configuration
