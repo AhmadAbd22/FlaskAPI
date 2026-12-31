@@ -70,8 +70,13 @@ class AuthorService:
     
     def delete_author(self, author_name: str) -> bool:
         """Soft delete author by name"""
-        author = self.author_repository.get_author_by_name(author_name)
-        
+        return self._delete(self.author_repository.get_author_by_name(author_name))
+    
+    def delete_author_by_id(self, author_id: str) -> bool:
+        """Soft delete author by ID"""
+        return self._delete(self.author_repository.get_by_id(author_id))
+    
+    def _delete(self, author) -> bool:
         if not author:
             return False
         

@@ -66,6 +66,10 @@ class BookService:
             if price <= 0:
                 raise ValueError('Price must be greater than 0')
             
+            stock_quantity = int(data.get('stock_quantity', 0))
+            if stock_quantity < 0:
+                raise ValueError('Stock cannot be negative')
+            
             # Check if ISBN already exists
             if data.get('isbn'):
                 existing_book = Book.query.filter_by(isbn=data['isbn'], is_deleted=False).first()
@@ -88,7 +92,7 @@ class BookService:
                 title=data['title'],
                 isbn=data.get('isbn'),
                 price=price,
-                stock_quantity=int(data.get('stock_quantity', 0)),
+                stock_quantity=stock_quantity,
                 description=data.get('description'),
                 image_url=data.get('image_url'),
                 author_id=data.get('author_id'),
@@ -129,7 +133,10 @@ class BookService:
                 book.price = price
             
             if 'stock_quantity' in data:
-                book.stock_quantity = int(data['stock_quantity'])
+                stock_quantity = int(data['stock_quantity'])
+                if stock_quantity < 0:
+                    raise ValueError('Stock cannot be negative')
+                book.stock_quantity = stock_quantity
             
             if 'description' in data:
                 book.description = data['description']

@@ -180,3 +180,40 @@ def delete_author(author_name):
             'message': 'Failed to delete author'
         }), 500
 
+# DELETE /authors/<author_id> - Delete author by ID (Admin only). Works for any name, "AC/DC" included.
+@author_bp.route('/authors/<author_id>', methods=['DELETE'])
+@jwt_required()
+def delete_author_by_id(author_id):
+    """Delete author by ID - Admin only"""
+    try:
+        if not is_admin():
+            return jsonify({
+                'success': False,
+                'error': 'Admin access required',
+                'message': 'Permission denied'
+            }), 403
+        
+        if not author_service.delete_author_by_id(author_id):
+            return jsonify({
+                'success': False,
+                'error': 'Author not found',
+                'message': 'Author not found'
+            }), 404
+        
+        return jsonify({
+            'success': True,
+            'message': 'Author deleted successfully'
+        }), 200
+        
+    except ValueError as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Validation error'
+        }), 400
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Failed to delete author'
+        }), 500

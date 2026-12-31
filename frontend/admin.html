@@ -58,8 +58,8 @@
                 <div class="field"><label for="b-author">Author</label><select class="input" id="b-author" name="author_id"></select></div>
                 <div class="field"><label for="b-genre">Genre</label><select class="input" id="b-genre" name="category_id"></select></div>
             </div>
-            <div class="field"><label for="b-isbn">ISBN (optional)</label><input class="input" id="b-isbn" name="isbn"></div>
-            <div class="field"><label for="b-image">Cover image link (optional)</label><input class="input" id="b-image" name="image_url" type="url" placeholder="https://" aria-describedby="b-ih"><p class="hint" id="b-ih">Leave empty and we’ll draw a cover.</p></div>
+            <div class="field"><label for="b-isbn">ISBN (optional)</label><input class="input" id="b-isbn" name="isbn" maxlength="50"></div>
+            <div class="field"><label for="b-image">Cover image link (optional)</label><input class="input" id="b-image" name="image_url" type="url" maxlength="500" placeholder="https://" aria-describedby="b-ih"><p class="hint" id="b-ih">Leave empty and we’ll draw a cover.</p></div>
             <div class="row"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn btn-primary" id="book-save">Save book</button></div>
         </form>
     </dialog>
@@ -109,6 +109,23 @@
         openTab(tabs.find((t) => `#${t.id.slice(4)}` === location.hash) || tabs[0]);
         $$('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
 
+        // ----- Tables -----
+        const PAGE = 50;
+        const shown = { order: PAGE, book: PAGE, author: PAGE };
+        const more = (key, count) => count > shown[key] && html`<p class="row more"><span>Showing ${formatNumber(shown[key])} of ${formatNumber(count)}</span>
+            <button class="btn btn-outline btn-small" type="button" data-more="${key}">Show ${Math.min(PAGE, count - shown[key])} more</button></p>`;
+        /** Render from the first page again, for when the filter changes. */
+        const restart = (key) => { shown[key] = PAGE; RENDER[key](); };
+
+        let titleCount = {};
+        /** Two books can share a title. Only then, say which one this is. */
+        function whichOne(id) {
+            const book = books.find((b) => b.id === id);
+            return book && titleCount[book.title] > 1 && html`<span class="muted small">${[authorOf(book), book.isbn && `ISBN ${book.isbn}`].filter(Boolean).join(', ')}</span>`;
+        }
+        const titleCell = (id, title) => html`<td><strong class="title" title="${title}">${title}</strong>${whichOne(id)}</td>`;
+        const cityOf = (o) => o.city.trim() || 'No city';
+
         const status = (s) => html`<span class="status" data-s="${s}">${s}</span>`;
 
         // ----- Orders -----
@@ -117,12 +134,12 @@
             const rows = orders.filter((o) => show === 'open' ? NEXT[o.order_status] : !show || o.order_status === show);
             $('#order-table').innerHTML = rows.length ? html`<div class="table-wrap"><table class="table">
                 <thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th>City</th><th class="num">Books</th><th class="num">Total</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
-                <tbody>${rows.map((o) => html`<tr><td class="num" style="text-align:left">${orderRef(o.id)}</td><td>${o.user_name || 'No name'}</td><td>${formatDate(o.created_at)}</td><td>${o.city}</td>
-                    <td class="num">${o.item_count}</td><td class="num">${formatCurrency(o.total_amount)}</td><td>${status(o.order_status)}</td>
-                    <td class="actions"><button class="link" type="button" data-order="${o.id}">Open<span class="sr"> order ${orderRef(o.id)}</span></button></td></tr>`)}</tbody></table></div>`
-                : html`<div class="empty"><p>${show === 'open' ? 'Nothing needs you right now. Every order is delivered or cancelled.' : 'No orders to show.'}</p></div>`;
+                <tbody>${rows.slice(0, shown.order).map((o) => html`<tr><td class="num" style="text-align:left">${orderRef(o.id)}</td><td>${o.user_name || 'No name'}</td><td class="date">${formatDate(o.created_at)}</td><td>${cityOf(o)}</td>
+                    <td class="num">${formatNumber(o.item_count)}</td><td class="num">${formatCurrency(o.total_amount)}</td><td>${status(o.order_status)}</td>
+                    <td class="actions"><button class="link" type="button" data-order="${o.id}">Open<span class="sr"> order ${orderRef(o.id)}</span></button></td></tr>`)}</tbody></table></div>${more('order', rows.length)}`
+                : html`<div class="empty"><p>${!orders.length ? 'No orders yet. They appear here as soon as someone checks out.' : show === 'open' ? 'Nothing needs you right now. Every order is delivered or cancelled.' : 'No orders to show.'}</p></div>`;
         }
-        $('#order-status').onchange = renderOrders;
+        $('#order-status').onchange = () => restart('order');
 
         async function openOrder(id) {
             const dialog = $('#order-dialog');
@@ -141,10 +158,10 @@
             body.innerHTML = html`<div class="stack">
                 <h2 id="order-title">Order ${orderRef(order.id)}</h2>
                 <p>${status(order.order_status)}</p>
-                <table class="receipt"><thead><tr><th>Book</th><th class="num">Copies</th><th class="num">Price</th></tr></thead>
-                    <tbody>${order.items.map((i) => html`<tr><td>${i.book_title}</td><td class="num">${i.quantity}</td><td class="num">${formatCurrency(i.subtotal)}</td></tr>`)}
-                    <tr><th colspan="2">To collect</th><td class="num"><strong>${formatCurrency(order.total_amount)}</strong></td></tr></tbody></table>
-                <p><strong>${customer}</strong><br>${order.shipping_address}, ${order.city}<br>${order.phone_number}</p>
+                <div class="table-wrap"><table class="receipt"><thead><tr><th>Book</th><th class="num">Copies</th><th class="num">Price</th></tr></thead>
+                    <tbody>${order.items.map((i) => html`<tr><td>${i.book_title || 'A book we no longer list'} ${whichOne(i.book_id)}</td><td class="num">${formatNumber(i.quantity)}</td><td class="num">${formatCurrency(i.subtotal)}</td></tr>`)}
+                    <tr><th colspan="2">To collect</th><td class="num"><strong>${formatCurrency(order.total_amount)}</strong></td></tr></tbody></table></div>
+                <p><strong>${customer}</strong><br>${[order.shipping_address, order.city.trim()].filter(Boolean).join(', ')}<br>${order.phone_number}</p>
                 ${order.notes && html`<p class="prose">${order.notes}</p>`}
                 ${['Confirmed', 'Shipped'].includes(order.order_status) ? html`<form id="tracking" class="field"><label for="track">Tracking number</label>
                     <div class="row" style="flex-wrap:nowrap"><input class="input" id="track" name="track" value="${order.tracking_number}"><button class="btn btn-outline">Save</button></div><p class="err"></p></form>`
@@ -192,13 +209,13 @@
                 && (!$('#low').checked || b.stock_quantity <= LOW_STOCK));
             $('#book-table').innerHTML = rows.length ? html`<div class="table-wrap"><table class="table">
                 <thead><tr><th>Title</th><th>Author</th><th>Genre</th><th class="num">Price</th><th class="num">Stock</th><th><span class="sr">Actions</span></th></tr></thead>
-                <tbody>${rows.map((b) => html`<tr><td><strong>${b.title}</strong></td><td>${authorOf(b)}</td><td>${genreOf(b)}</td><td class="num">${formatCurrency(b.price)}</td>
-                    <td class="num">${b.stock_quantity}${b.stock_quantity <= LOW_STOCK && html` <strong>${b.stock_quantity ? '(low)' : '(sold out)'}</strong>`}</td>
-                    <td class="actions"><button class="link" type="button" data-edit="${b.id}">Edit<span class="sr"> ${b.title}</span></button><button class="link" type="button" data-delete-book="${b.id}">Delete<span class="sr"> ${b.title}</span></button></td></tr>`)}</tbody></table></div>`
-                : html`<div class="empty"><p>No books match.</p></div>`;
+                <tbody>${rows.slice(0, shown.book).map((b) => html`<tr>${titleCell(b.id, b.title)}<td>${authorOf(b) || html`<span class="muted">No author</span>`}</td><td>${genreOf(b)}</td><td class="num">${formatCurrency(b.price)}</td>
+                    <td class="num">${formatNumber(b.stock_quantity)}${b.stock_quantity <= LOW_STOCK && html` <strong>${b.stock_quantity > 0 ? '(low)' : '(sold out)'}</strong>`}</td>
+                    <td class="actions"><button class="link" type="button" data-edit="${b.id}">Edit<span class="sr"> ${b.title}</span></button><button class="link" type="button" data-delete-book="${b.id}">Delete<span class="sr"> ${b.title}</span></button></td></tr>`)}</tbody></table></div>${more('book', rows.length)}`
+                : html`<div class="empty"><p>${books.length ? 'No books match.' : 'No books yet. Add the first one and it goes on sale straight away.'}</p></div>`;
         }
-        $('#book-search').oninput = renderBooks;
-        $('#low').onchange = renderBooks;
+        $('#book-search').oninput = () => restart('book');
+        $('#low').onchange = () => restart('book');
 
         const bookForm = $('#book-form');
         let editing = null;
@@ -245,11 +262,12 @@
             const rows = authors.filter((a) => a.author_name.toLowerCase().includes(q));
             $('#author-table').innerHTML = rows.length ? html`<div class="table-wrap"><table class="table" style="min-width:0">
                 <thead><tr><th>Name</th><th class="num">Books</th><th><span class="sr">Actions</span></th></tr></thead>
-                <tbody>${rows.map((a) => html`<tr><td><strong>${a.author_name}</strong></td><td class="num">${count(a.id)}</td>
-                    <td class="actions">${!count(a.id) && html`<button class="link" type="button" data-delete-author="${a.author_name}">Delete<span class="sr"> ${a.author_name}</span></button>`}</td></tr>`)}</tbody></table></div>`
-                : html`<div class="empty"><p>No authors match.</p></div>`;
+                <tbody>${rows.slice(0, shown.author).map((a) => html`<tr><td><strong class="title" title="${a.author_name}">${a.author_name}</strong></td><td class="num">${count(a.id)}</td>
+                    <td class="actions">${!count(a.id) && html`<button class="link" type="button" data-delete-author="${a.id}">Delete<span class="sr"> ${a.author_name}</span></button>`}</td></tr>`)}</tbody></table></div>${more('author', rows.length)}`
+                : html`<div class="empty"><p>${authors.length ? 'No authors match.' : 'No authors yet. Add one, then pick them when you add a book.'}</p></div>`;
         }
-        $('#author-search').oninput = renderAuthors;
+        $('#author-search').oninput = () => restart('author');
+        const RENDER = { order: renderOrders, book: renderBooks, author: renderAuthors };
         const authorForm = $('#author-form');
         $('#new-author').onclick = () => { authorForm.reset(); setFieldError($('#a-name'), ''); $('#author-dialog').showModal(); };
         authorForm.onsubmit = (e) => {
@@ -293,7 +311,17 @@
                 askDelete(`Delete ${book.title}?`, 'It leaves the shop and anyone’s cart. Past orders keep it.', () => apiDelete(ENDPOINTS.BOOK_DETAIL(book.id), true));
             }
             if (d.deleteAuthor) {
-                askDelete(`Delete ${d.deleteAuthor}?`, 'No books in the shop are by this author.', () => apiDelete(ENDPOINTS.AUTHOR_BY_NAME(d.deleteAuthor), true));
+                const author = authors.find((a) => a.id === d.deleteAuthor);
+                askDelete(`Delete ${author.author_name}?`, 'No books in the shop are by this author.', () => apiDelete(ENDPOINTS.AUTHOR(author.id), true));
+            }
+            if (d.more) {
+                const first = shown[d.more];
+                shown[d.more] += PAGE;
+                RENDER[d.more]();
+                // The button is gone or has moved, so carry on from the first new row.
+                const row = $$(`#${d.more}-table tbody tr`)[first];
+                row.tabIndex = -1;
+                row.focus();
             }
         });
 
@@ -321,6 +349,7 @@
         function trend(now, before) {
             if (!before) return html`<span class="trend">${now ? `None in the ${range} days before` : 'None before either'}</span>`;
             const change = Math.round((now - before) / before * 100);
+            if (change > 900) return html`<span class="trend up"><strong>▲ More than 10 times</strong> the ${range} days before</span>`;
             if (!change) return html`<span class="trend">Same as the ${range} days before</span>`;
             return html`<span class="trend ${change > 0 ? 'up' : 'down'}"><strong>${change > 0 ? '▲ Up' : '▼ Down'} ${Math.abs(change)}%</strong> on the ${range} days before</span>`;
         }
@@ -348,11 +377,11 @@
                 </div>
                 <details class="as-table"><summary>Show as a table</summary><div class="table-wrap"><table class="table" style="min-width:0">
                     <thead><tr><th>Day</th><th class="num">Orders</th><th class="num">Sales</th></tr></thead>
-                    <tbody>${days.filter((d) => d.orders).reverse().map((d) => html`<tr><td>${shortDate(d.date)}</td><td class="num">${d.orders}</td><td class="num">${formatCurrency(d.sales)}</td></tr>`)}</tbody></table></div></details>`;
+                    <tbody>${days.filter((d) => d.orders).reverse().map((d) => html`<tr><td>${shortDate(d.date)}</td><td class="num">${formatNumber(d.orders)}</td><td class="num">${formatCurrency(d.sales)}</td></tr>`)}</tbody></table></div></details>`;
         }
         function bars(pairs) {
             const most = Math.max(...pairs.map(([, n]) => n), 1);
-            return html`<ul class="bars">${pairs.map(([label, n]) => html`<li><span>${label}</span><span class="bar" style="--v:${n / most}">${n}</span></li>`)}</ul>`;
+            return html`<ul class="bars">${pairs.map(([label, n]) => html`<li><span>${label}</span><span class="bar" style="--v:${n / most}">${formatNumber(n)}</span></li>`)}</ul>`;
         }
         /** Fetched apart from the rest, so a failure here leaves the dashboard standing. */
         async function loadBestSellers() {
@@ -361,8 +390,8 @@
             from.setDate(from.getDate() - (range - 1));
             try {
                 const { data } = await apiGet(ENDPOINTS.ADMIN_BEST_SELLERS(from.toISOString()), true);
-                box.innerHTML = data.length ? html`<table class="table" style="min-width:0"><thead><tr><th>Title</th><th class="num">Copies sold</th><th class="num">Sales</th><th class="num">Left</th></tr></thead>
-                    <tbody>${data.map((b) => html`<tr><td><strong>${b.title}</strong></td><td class="num">${b.copies_sold}</td><td class="num" style="white-space:nowrap">${formatCurrency(b.sales)}</td><td class="num">${b.stock_quantity}</td></tr>`)}</tbody></table>`
+                box.innerHTML = data.length ? html`<div class="table-wrap"><table class="table" style="min-width:0"><thead><tr><th>Title</th><th class="num">Copies sold</th><th class="num">Sales</th><th class="num">Left</th></tr></thead>
+                    <tbody>${data.map((b) => html`<tr>${titleCell(b.book_id, b.title)}<td class="num">${formatNumber(b.copies_sold)}</td><td class="num">${formatCurrency(b.sales)}</td><td class="num">${b.stock_quantity > 0 ? formatNumber(b.stock_quantity) : 'None'}</td></tr>`)}</tbody></table></div>`
                     : html`<div class="empty"><p>No books sold in the last ${range} days.</p></div>`;
             } catch (error) {
                 showFailure(box, error, loadBestSellers);
@@ -378,14 +407,15 @@
             // People type their own city, so "lahore" and "Lahore " are one place.
             const cities = {};
             sold.forEach((o) => {
-                const name = o.city.trim().replace(/^./, (c) => c.toUpperCase());
+                const name = o.city.trim().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) || 'No city';
                 const key = name.toLowerCase();
                 cities[key] = cities[key] || [name, 0];
                 cities[key][1] += 1;
             });
             const topCities = Object.values(cities).sort((a, b) => b[1] - a[1]).slice(0, 5);
-            const job = (n, label, note, tab, filter) => html`<li><button type="button" data-go="${tab}" data-filter="${filter}"><b class="num">${n}</b><span>${label}</span><span class="muted">${note}</span></button></li>`;
-            const kpi = (label, value, now, before) => html`<div><dt>${label}</dt><dd class="num">${value}${trend(now, before)}</dd></div>`;
+            const job = (n, label, note, tab, filter) => html`<li><button type="button" data-go="${tab}" data-filter="${filter}"><b class="num">${formatNumber(n)}</b><span>${label}</span><span class="muted">${note}</span></button></li>`;
+            const cash = (label, list, what) => html`<div><dt>${label}</dt><dd class="num" style="--n:${formatCurrency(total(list)).length}">${formatCurrency(total(list))}<span class="trend">${plural(list.length, what)}</span></dd></div>`;
+            const kpi = (label, value, now, before) => html`<div><dt>${label}</dt><dd class="num" style="--n:${value.length}">${value}${trend(now, before)}</dd></div>`;
 
             $('#dash-panel').innerHTML = html`
                 <section aria-labelledby="h-todo"><h2 id="h-todo">Needs you now</h2>
@@ -400,9 +430,9 @@
                         <div class="toggle" role="group" aria-label="Period">${RANGES.map((r) => html`<button type="button" data-range="${r}" aria-pressed="${r === range}">${r} days</button>`)}</div></div>
                     <dl class="figures">
                         ${kpi('Sales', formatCurrency(total(sold)), total(sold), total(soldBefore))}
-                        ${kpi('Orders', sold.length, sold.length, soldBefore.length)}
+                        ${kpi('Orders', formatNumber(sold.length), sold.length, soldBefore.length)}
                         ${kpi('Average order', formatCurrency(average(sold)), average(sold), average(soldBefore))}
-                        ${kpi('New customers', joined.length, joined.length, joinedBefore.length)}
+                        ${kpi('New customers', formatNumber(joined.length), joined.length, joinedBefore.length)}
                     </dl>
                     <p class="muted small">Sales and orders count from the day an order is placed. Cancelled orders are left out.</p>
                     <h3>Sales by day</h3>
@@ -411,13 +441,13 @@
                 <div class="dash-pair">
                     <section aria-labelledby="h-best"><h2 id="h-best">Best sellers, last ${range} days</h2><div id="best"><p class="loading">Counting copies…</p></div></section>
                     <section aria-labelledby="h-low"><h2 id="h-low">Restock next</h2>
-                        ${low.length ? html`<table class="table" style="min-width:0"><thead><tr><th>Title</th><th class="num">Copies left</th><th><span class="sr">Actions</span></th></tr></thead>
-                            <tbody>${low.slice(0, 6).map((b) => html`<tr><td><strong>${b.title}</strong></td><td class="num">${b.stock_quantity || 'Sold out'}</td><td class="actions"><button class="link" type="button" data-edit="${b.id}">Edit<span class="sr"> ${b.title}</span></button></td></tr>`)}</tbody></table>`
-                            : html`<div class="empty"><p>Every book has more than ${LOW_STOCK} copies.</p></div>`}</section>
+                        ${low.length ? html`<div class="table-wrap"><table class="table" style="min-width:0"><thead><tr><th>Title</th><th class="num">Copies left</th><th><span class="sr">Actions</span></th></tr></thead>
+                            <tbody>${low.slice(0, 6).map((b) => html`<tr>${titleCell(b.id, b.title)}<td class="num">${b.stock_quantity > 0 ? b.stock_quantity : 'Sold out'}</td><td class="actions"><button class="link" type="button" data-edit="${b.id}">Edit<span class="sr"> ${b.title}</span></button></td></tr>`)}</tbody></table></div>`
+                            : html`<div class="empty"><p>${books.length ? `Every book has more than ${LOW_STOCK} copies.` : 'No books in the shop yet.'}</p></div>`}</section>
                     <section aria-labelledby="h-cash"><h2 id="h-cash">Cash on delivery</h2>
                         <dl class="figures">
-                            <div><dt>Still to collect</dt><dd class="num">${formatCurrency(total(open))}<span class="trend">${plural(open.length, 'open order')}</span></dd></div>
-                            <div><dt>Collected, all time</dt><dd class="num">${formatCurrency(total(by('Delivered')))}<span class="trend">${plural(by('Delivered').length, 'delivered order')}</span></dd></div>
+                            ${cash('Still to collect', open, 'open order')}
+                            ${cash('Collected, all time', by('Delivered'), 'delivered order')}
                         </dl></section>
                     ${topCities.length > 0 && html`<section aria-labelledby="h-city"><h2 id="h-city">Orders by city, last ${range} days</h2>${bars(topCities)}</section>`}
                 </div>
@@ -433,8 +463,8 @@
                 renderDashboard();
                 $(`[data-range="${range}"]`).focus();
             }
-            if (d.go === 'orders') { $('#order-status').value = d.filter; renderOrders(); }
-            if (d.go === 'books') { $('#book-search').value = ''; $('#low').checked = true; renderBooks(); }
+            if (d.go === 'orders') { $('#order-status').value = d.filter; restart('order'); }
+            if (d.go === 'books') { $('#book-search').value = ''; $('#low').checked = true; restart('book'); }
             if (d.go) openTab($(`#tab-${d.go}`), true);
         });
         // One tooltip for the chart. Follows a mouse, or a finger tap.
@@ -458,6 +488,8 @@
                 books = b.sort((x, y) => x.title.localeCompare(y.title, 'en', { numeric: true }));
                 authors = a.sort((x, y) => x.author_name.localeCompare(y.author_name));
                 genres = g.sort((x, y) => x.category_type.localeCompare(y.category_type));
+                titleCount = {};
+                books.forEach((x) => { titleCount[x.title] = (titleCount[x.title] || 0) + 1; });
                 customers = u.users.filter((x) => x.role === ROLES.CUSTOMER);
                 renderOrders(); renderBooks(); renderAuthors();
                 updatedAt = new Date();
