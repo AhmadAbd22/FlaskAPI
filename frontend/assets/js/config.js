@@ -26,7 +26,7 @@ const ENDPOINTS = {
     BOOKS: '/books',
     BOOK_DETAIL: (id) => `/books/${id}`,
     AUTHORS: '/authors',
-    AUTHOR_BY_NAME: (name) => `/authors/name/${encodeURIComponent(name)}`,
+    AUTHOR: (id) => `/authors/${id}`,
     CATEGORIES: '/categories',
 
     CART: '/cart',

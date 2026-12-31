@@ -266,6 +266,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .book-top .buy { margin-top: var(--s5); gap: var(--s4); }
 .book-top .price { font-size: var(--t-2xl); }
 .prose { max-width: 65ch; white-space: pre-line; }
+:is(.prose, dialog p) { overflow-wrap: anywhere; }
 .two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s7) clamp(32px, 6vw, 96px); align-items: start; }
 .review { border-top: 1px solid var(--line); padding-block: var(--s5); }
 .stars { display: inline-flex; gap: 2px; vertical-align: -2px; }
@@ -300,6 +301,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .order details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: .2em; }
 .receipt { width: 100%; border-collapse: collapse; }
 .receipt :is(th, td) { text-align: left; padding: var(--s2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.receipt td:first-child { overflow-wrap: anywhere; min-width: 5rem; }
 .receipt .num { text-align: right; padding-left: var(--s4); white-space: nowrap; }
 .notice { padding: var(--s5); margin-bottom: var(--s6); }
 
@@ -331,7 +333,9 @@ dialog .row { justify-content: flex-end; }
 .tabs button:focus-visible { outline-offset: -4px; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s5); }
 .figures dt { font-weight: 600; }
-.figures dd { font-size: var(--t-2xl); font-weight: 750; line-height: 1.2; }
+.figures > div { container-type: inline-size; }
+/* --n is the number of characters: long amounts shrink to fit their column. */
+.figures dd { font-size: min(var(--t-2xl), 100cqi / (var(--n, 1) * .6)); font-weight: 750; line-height: 1.2; }
 .figures .muted { font-size: var(--t-sm); font-weight: 400; display: block; }
 .trend { display: block; margin-top: var(--s1); font-size: var(--t-sm); font-weight: 400; line-height: 1.4; color: var(--muted); }
 .trend.up strong { color: var(--mor); }
@@ -357,13 +361,19 @@ dialog .row { justify-content: flex-end; }
 .tip { position: absolute; top: 0; padding: var(--s1) var(--s3); background: var(--ink); color: var(--white); border-radius: var(--radius); white-space: nowrap; pointer-events: none; }
 .chart-x { grid-column: 2; display: flex; justify-content: space-between; }
 .as-table summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
-.table-wrap { overflow-x: auto; }
+/* Positioned, so hidden .sr text scrolls with the table instead of widening the page. */
+.table-wrap { overflow-x: auto; position: relative; }
 .table { width: 100%; border-collapse: collapse; min-width: 720px; }
 .table :is(th, td) { text-align: left; padding: var(--s2) var(--s4) var(--s2) 0; border-bottom: 1px solid var(--line); }
 .table th { border-bottom: 2px solid var(--ink); }
 .table .num { text-align: right; }
+.table :is(.num, .date) { white-space: nowrap; }
+.table td:has(> .title) { min-width: 7rem; }
+.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.more { margin-top: var(--s4); }
 .table .actions { text-align: right; white-space: nowrap; padding-right: 0; }
-.table .actions .link { margin-left: var(--s4); }
+.table .actions .link { margin-left: var(--s4); position: relative; }
+.table .actions .sr { right: 0; }
 .status { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; }
 .status::before { content: ""; width: 12px; height: 12px; border: 3px solid var(--muted); }
 .status[data-s="Confirmed"]::before { border-color: var(--neel); }
@@ -375,6 +385,7 @@ dialog .row { justify-content: flex-end; }
 .toolbar > .btn { margin-left: auto; }
 .bars { display: grid; gap: 2px; }
 .bars li { display: grid; grid-template-columns: 9rem 1fr; gap: var(--s4); align-items: center; min-height: 32px; }
+.bars li > :first-child { overflow-wrap: anywhere; min-width: 0; }
 .bars .bar { display: flex; align-items: center; gap: var(--s2); font-variant-numeric: tabular-nums; }
 .bars .bar::before { content: ""; height: 16px; width: calc((100% - 6rem) * var(--v)); min-width: 2px; background: var(--neel); border-radius: 0 4px 4px 0; }
 

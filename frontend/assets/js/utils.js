@@ -30,7 +30,8 @@ function html(strings, ...values) {
 function formatCurrency(amount) {
     const n = Number(amount) || 0;
     const digits = Number.isInteger(n) ? 0 : 2;
-    return `Rs ${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+    // No-break space, so the amount never parts from its currency.
+    return `Rs\u00a0${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** The API sends UTC without saying so. */
@@ -42,8 +43,10 @@ function formatDate(iso) {
     return parseDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+const formatNumber = (n) => Number(n).toLocaleString('en-US');
+
 function plural(n, one, many = `${one}s`) {
-    return `${n} ${n === 1 ? one : many}`;
+    return `${formatNumber(n)} ${n === 1 ? one : many}`;
 }
 
 function orderRef(id) {
